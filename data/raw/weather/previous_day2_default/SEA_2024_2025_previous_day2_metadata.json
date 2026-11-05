@@ -1,0 +1,25 @@
+{
+  "airport": "SEA",
+  "endpoint": "https://previous-runs-api.open-meteo.com/v1/forecast",
+  "request_parameters": {
+    "latitude": 47.4502,
+    "longitude": -122.3088,
+    "start_date": "2024-01-01",
+    "end_date": "2026-01-02",
+    "hourly": "temperature_2m_previous_day2,precipitation_previous_day2,snowfall_previous_day2,wind_speed_10m_previous_day2,cloud_cover_previous_day2",
+    "timezone": "UTC"
+  },
+  "model_requested": "API default / best match",
+  "returned_latitude": 47.46013,
+  "returned_longitude": -122.309906,
+  "returned_timezone": "GMT",
+  "hourly_units": {
+    "time": "iso8601",
+    "temperature_2m_previous_day2": "°C",
+    "precipitation_previous_day2": "mm",
+    "snowfall_previous_day2": "cm",
+    "wind_speed_10m_previous_day2": "km/h",
+    "cloud_cover_previous_day2": "%"
+  },
+  "purpose": "Exploratory coverage data; forecast availability at the prediction cutoff has not been verified."
+}

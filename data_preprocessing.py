@@ -383,3 +383,371 @@ print("\nSaved file:")
 print(output_file)
 
 #%%
+from pathlib import Path
+from collections import Counter
+
+import pandas as pd
+
+
+# ============================================================
+# 1. File location
+# ============================================================
+
+file_path = Path(
+    "processed_data/bts_2024_2025_preprocessed.csv.gz"
+)
+
+if not file_path.exists():
+    raise FileNotFoundError(
+        f"Cannot find the file: {file_path.resolve()}\n"
+        "Please check your current working directory and file name."
+    )
+
+print(f"Reading: {file_path.resolve()}")
+
+
+# ============================================================
+# 2. Check available columns
+# ============================================================
+
+columns = pd.read_csv(file_path, nrows=0).columns.tolist()
+
+print("\n========== AVAILABLE COLUMNS ==========")
+for col in columns:
+    print(col)
+
+
+# Column names used by the previous preprocessing summary
+required_columns = [
+    "FL_DATE",
+    "ORIGIN",
+    "DEST",
+    "CANCELLED",
+    "DIVERTED",
+    "ARR_DELAY",
+    "ARR_DEL15",
+]
+
+optional_columns = [
+    "OP_UNIQUE_CARRIER",
+    "FL_NUMBER",
+    "FL_NUM",
+    "CRS_DEP_TIME",
+    "CRS_ARR_TIME",
+    "CRS_ELAPSED_TIME",
+    "DISTANCE",
+]
+
+missing_required = [
+    col for col in required_columns if col not in columns
+]
+
+if missing_required:
+    print("\n========== COLUMNS NOT FOUND ==========")
+    print(missing_required)
+    print(
+        "\nThe file may use different column names. "
+        "Please share the available column list so we can adjust the code."
+    )
+else:
+
+    # ========================================================
+    # 3. Selected airports
+    # ========================================================
+
+    selected_airports = {
+        "DEN", "PHX", "LAX", "SFO", "SEA",
+        "DFW", "IAH", "AUS", "SAT", "ABQ",
+        "ORD", "DTW", "MSP", "STL", "MCI",
+        "ATL", "CLT", "MIA", "MCO", "BNA",
+        "JFK", "BOS", "PHL", "BWI", "PIT",
+    }
+
+    columns_to_check = [
+        col for col in required_columns + optional_columns
+        if col in columns
+    ]
+
+    counts = Counter()
+    missing_counts = Counter()
+    origin_counts = Counter()
+    destination_counts = Counter()
+    status_counts = Counter()
+
+    min_date = None
+    max_date = None
+    chunk_size = 100_000
+
+    # ========================================================
+    # 4. Scan the dataset in chunks
+    # ========================================================
+
+    for chunk_number, chunk in enumerate(
+        pd.read_csv(
+            file_path,
+            usecols=columns_to_check,
+            chunksize=chunk_size,
+            low_memory=False,
+        ),
+        start=1,
+    ):
+        print(f"Checking chunk {chunk_number}...")
+
+        counts["total_rows"] += len(chunk)
+
+        # Missing values before conversion
+        for col in columns_to_check:
+            missing_counts[col] += int(chunk[col].isna().sum())
+
+        # Dates
+        flight_dates = pd.to_datetime(
+            chunk["FL_DATE"],
+            errors="coerce",
+        )
+
+        counts["invalid_dates"] += int(flight_dates.isna().sum())
+
+        if flight_dates.notna().any():
+            chunk_min = flight_dates.min()
+            chunk_max = flight_dates.max()
+
+            min_date = (
+                chunk_min if min_date is None
+                else min(min_date, chunk_min)
+            )
+            max_date = (
+                chunk_max if max_date is None
+                else max(max_date, chunk_max)
+            )
+
+        # Airport codes
+        origin = chunk["ORIGIN"].astype("string").str.strip().str.upper()
+        dest = chunk["DEST"].astype("string").str.strip().str.upper()
+
+        origin_counts.update(origin.dropna().tolist())
+        destination_counts.update(dest.dropna().tolist())
+
+        counts["origin_outside_selected"] += int(
+            (origin.notna() & ~origin.isin(selected_airports)).sum()
+        )
+        counts["dest_outside_selected"] += int(
+            (dest.notna() & ~dest.isin(selected_airports)).sum()
+        )
+
+        # Convert outcome columns to numeric
+        cancelled = pd.to_numeric(
+            chunk["CANCELLED"], errors="coerce"
+        )
+        diverted = pd.to_numeric(
+            chunk["DIVERTED"], errors="coerce"
+        )
+        arr_delay = pd.to_numeric(
+            chunk["ARR_DELAY"], errors="coerce"
+        )
+        arr_del15 = pd.to_numeric(
+            chunk["ARR_DEL15"], errors="coerce"
+        )
+
+        # Check status values, including missing values
+        status_pairs = pd.DataFrame({
+            "cancelled": cancelled,
+            "diverted": diverted,
+        }).value_counts(dropna=False)
+
+        for status, number in status_pairs.items():
+            status_counts[status] += int(number)
+
+        counts["invalid_cancelled"] += int(
+            (~cancelled.isin([0, 1])).sum()
+        )
+        counts["invalid_diverted"] += int(
+            (~diverted.isin([0, 1])).sum()
+        )
+
+        # Task A: cancellation classification
+        cancel_eligible = cancelled.isin([0, 1])
+
+        # Task B: completed flight with valid arrival delay
+        delay_eligible = (
+            cancelled.eq(0)
+            & diverted.eq(0)
+            & arr_delay.notna()
+        )
+
+        # Task C: conditional regression
+        regression_eligible = (
+            delay_eligible
+            & arr_delay.ge(15)
+        )
+
+        counts["cancel_eligible"] += int(cancel_eligible.sum())
+        counts["cancelled_flights"] += int(cancelled.eq(1).sum())
+        counts["diverted_flights"] += int(diverted.eq(1).sum())
+        counts["delay_eligible"] += int(delay_eligible.sum())
+        counts["regression_eligible"] += int(regression_eligible.sum())
+
+        # Check if BTS's delay indicator agrees with ARR_DELAY
+        comparable = (
+            delay_eligible
+            & arr_del15.isin([0, 1])
+        )
+
+        disagreements = (
+            (arr_delay.loc[comparable] >= 15).astype(int)
+            != arr_del15.loc[comparable].astype(int)
+        )
+
+        counts["target_comparable"] += int(comparable.sum())
+        counts["target_disagreements"] += int(disagreements.sum())
+
+    # ========================================================
+    # 5. Print summary
+    # ========================================================
+
+    print("\n========== FLIGHT DATA SUMMARY ==========")
+    print(f"Total rows:                 {counts['total_rows']:,}")
+    print(f"Earliest flight date:       {min_date}")
+    print(f"Latest flight date:         {max_date}")
+    print(f"Invalid dates:              {counts['invalid_dates']:,}")
+
+    print("\n========== AIRPORT CHECK ==========")
+    print(f"Unique origin airports:     {len(origin_counts)}")
+    print(f"Unique destination airports:{len(destination_counts):,}")
+    print(f"Origins outside selection:  {counts['origin_outside_selected']:,}")
+    print(f"Destinations outside selection: {counts['dest_outside_selected']:,}")
+
+    print("\n========== FLIGHT STATUS ==========")
+    print(f"Cancelled flights:          {counts['cancelled_flights']:,}")
+    print(f"Diverted flights:           {counts['diverted_flights']:,}")
+    print(f"Invalid cancellation flags: {counts['invalid_cancelled']:,}")
+    print(f"Invalid diversion flags:    {counts['invalid_diverted']:,}")
+
+    print("\nCancellation / diversion combinations:")
+    for status, number in status_counts.items():
+        print(f"  CANCELLED={status[0]}, DIVERTED={status[1]}: {number:,}")
+
+    print("\n========== TASK ELIGIBILITY ==========")
+    print(
+        f"Cancellation classification: "
+        f"{counts['cancel_eligible']:,}"
+    )
+    print(
+        f"Delay classification:        "
+        f"{counts['delay_eligible']:,}"
+    )
+    print(
+        f"Conditional regression:      "
+        f"{counts['regression_eligible']:,}"
+    )
+
+    print("\n========== TARGET CHECK ==========")
+    print(f"Comparable rows:             {counts['target_comparable']:,}")
+    print(f"ARR_DELAY / ARR_DEL15 disagreements: "
+          f"{counts['target_disagreements']:,}")
+
+    print("\n========== MISSING VALUES ==========")
+    for col in columns_to_check:
+        print(f"{col}: {missing_counts[col]:,}")
+
+    print("\n========== AVAILABLE FLIGHT NUMBER FIELDS ==========")
+    flight_number_fields = [
+        col for col in columns
+        if "FL_NUM" in col.upper() or "FLIGHT_NUMBER" in col.upper()
+    ]
+
+    if flight_number_fields:
+        print(flight_number_fields)
+    else:
+        print("No obvious flight-number column found. Please check the column list.")
+# %%
+from pathlib import Path
+
+import pandas as pd
+
+
+# ============================================================
+# 1. Airport reference information
+# ============================================================
+# Coordinates are approximate airport coordinates.
+# Time zones use IANA names to account for daylight saving time.
+
+airport_data = [
+    # West
+    ["DEN", "West", 39.8561, -104.6737, "America/Denver"],
+    ["PHX", "West", 33.4342, -112.0116, "America/Phoenix"],
+    ["LAX", "West", 33.9416, -118.4085, "America/Los_Angeles"],
+    ["SFO", "West", 37.6213, -122.3790, "America/Los_Angeles"],
+    ["SEA", "West", 47.4502, -122.3088, "America/Los_Angeles"],
+
+    # Southwest
+    ["DFW", "Southwest", 32.8998, -97.0403, "America/Chicago"],
+    ["IAH", "Southwest", 29.9902, -95.3368, "America/Chicago"],
+    ["AUS", "Southwest", 30.1975, -97.6664, "America/Chicago"],
+    ["SAT", "Southwest", 29.5337, -98.4698, "America/Chicago"],
+    ["ABQ", "Southwest", 35.0402, -106.6092, "America/Denver"],
+
+    # Midwest
+    ["ORD", "Midwest", 41.9742, -87.9073, "America/Chicago"],
+    ["DTW", "Midwest", 42.2162, -83.3554, "America/Detroit"],
+    ["MSP", "Midwest", 44.8848, -93.2223, "America/Chicago"],
+    ["STL", "Midwest", 38.7487, -90.3700, "America/Chicago"],
+    ["MCI", "Midwest", 39.2976, -94.7139, "America/Chicago"],
+
+    # Southeast
+    ["ATL", "Southeast", 33.6407, -84.4277, "America/New_York"],
+    ["CLT", "Southeast", 35.2140, -80.9431, "America/New_York"],
+    ["MIA", "Southeast", 25.7959, -80.2870, "America/New_York"],
+    ["MCO", "Southeast", 28.4312, -81.3081, "America/New_York"],
+    ["BNA", "Southeast", 36.1263, -86.6774, "America/Chicago"],
+
+    # Northeast
+    ["JFK", "Northeast", 40.6413, -73.7781, "America/New_York"],
+    ["BOS", "Northeast", 42.3656, -71.0096, "America/New_York"],
+    ["PHL", "Northeast", 39.8744, -75.2424, "America/New_York"],
+    ["BWI", "Northeast", 39.1754, -76.6683, "America/New_York"],
+    ["PIT", "Northeast", 40.4915, -80.2329, "America/New_York"],
+]
+
+airports = pd.DataFrame(
+    airport_data,
+    columns=[
+        "airport",
+        "region",
+        "latitude",
+        "longitude",
+        "timezone",
+    ],
+)
+
+
+# ============================================================
+# 2. Basic checks
+# ============================================================
+
+assert len(airports) == 25, "Expected 25 airports."
+assert airports["airport"].is_unique, "Duplicate airport codes found."
+assert airports.notna().all().all(), "Missing airport information found."
+
+print("========== AIRPORT REFERENCE TABLE ==========")
+print(airports.to_string(index=False))
+
+print("\n========== AIRPORTS PER REGION ==========")
+print(airports.groupby("region")["airport"].count())
+
+
+# ============================================================
+# 3. Save the reference table
+# ============================================================
+
+output_dir = Path("processed_data")
+output_dir.mkdir(parents=True, exist_ok=True)
+
+airport_file = output_dir / "airport_reference.csv"
+
+if airport_file.exists():
+    print(f"\nFile already exists: {airport_file.resolve()}")
+    print("It was not overwritten. Check the existing file before replacing it.")
+else:
+    airports.to_csv(airport_file, index=False)
+    print(f"\nSaved: {airport_file.resolve()}")
+# %%
