@@ -1,0 +1,28 @@
+# Large raw and processed datasets
+/data/raw/
+/data/interim/
+/data/processed_data/
+
+# Python temporary files
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Local environments
+.venv/
+venv/
+.env
+.env.*
+
+# Credentials
+.streamlit/secrets.toml
+**/.streamlit/secrets.toml
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Ignore temporary model exports
+*.tmp
