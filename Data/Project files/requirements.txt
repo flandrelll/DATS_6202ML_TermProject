@@ -1,8 +1,6 @@
 streamlit
-scikit-learn>=1.6
 pandas
 numpy
-matplotlib
 joblib
+scikit-learn
 requests
-tzdata
