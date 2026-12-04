@@ -1,0 +1,79 @@
+{
+  "model_name": "arrival_delay_gb_weather_v1",
+  "task": "Predict arrival delay in minutes for completed, non-diverted flights",
+  "model_type": "GradientBoostingRegressor",
+  "training_data": "bts_weather_Maurice_combined_sample.csv.gz",
+  "training_rows": 75390,
+  "training_date_start": "2024-01-20",
+  "training_date_end": "2025-08-09",
+  "training_cutoff_exclusive": "2025-08-10",
+  "feature_columns": [
+    "OP_UNIQUE_CARRIER",
+    "ORIGIN",
+    "DEST",
+    "departure_minutes",
+    "arrival_minutes",
+    "CRS_ELAPSED_TIME",
+    "DISTANCE",
+    "month",
+    "day_of_week",
+    "origin_temperature_2m_previous_day2",
+    "origin_precipitation_previous_day2",
+    "origin_snowfall_previous_day2",
+    "origin_wind_speed_10m_previous_day2",
+    "origin_cloud_cover_previous_day2",
+    "dest_temperature_2m_previous_day2",
+    "dest_precipitation_previous_day2",
+    "dest_snowfall_previous_day2",
+    "dest_wind_speed_10m_previous_day2",
+    "dest_cloud_cover_previous_day2"
+  ],
+  "categorical_features": [
+    "OP_UNIQUE_CARRIER",
+    "ORIGIN",
+    "DEST"
+  ],
+  "numeric_features": [
+    "departure_minutes",
+    "arrival_minutes",
+    "CRS_ELAPSED_TIME",
+    "DISTANCE",
+    "month",
+    "day_of_week",
+    "origin_temperature_2m_previous_day2",
+    "origin_precipitation_previous_day2",
+    "origin_snowfall_previous_day2",
+    "origin_wind_speed_10m_previous_day2",
+    "origin_cloud_cover_previous_day2",
+    "dest_temperature_2m_previous_day2",
+    "dest_precipitation_previous_day2",
+    "dest_snowfall_previous_day2",
+    "dest_wind_speed_10m_previous_day2",
+    "dest_cloud_cover_previous_day2"
+  ],
+  "weather_units": {
+    "temperature_2m": "degrees Celsius",
+    "precipitation": "mm",
+    "snowfall": "cm",
+    "wind_speed_10m": "km/h",
+    "cloud_cover": "percent"
+  },
+  "time_features": {
+    "departure_minutes": "Scheduled local departure time in minutes after midnight",
+    "arrival_minutes": "Scheduled local arrival time in minutes after midnight",
+    "month": "1 through 12",
+    "day_of_week": "Monday = 0, Sunday = 6"
+  },
+  "prediction_interpretation": {
+    "negative": "predicted early arrival",
+    "positive": "predicted late arrival",
+    "zero": "predicted on-time arrival"
+  },
+  "weather_note": "Historical previous_day2 forecast publication times have not been verified against the 24-hour prediction cutoff.",
+  "package_versions": {
+    "scikit_learn": "1.5.2",
+    "pandas": "2.3.3",
+    "numpy": "2.4.4",
+    "joblib": "1.5.3"
+  }
+}

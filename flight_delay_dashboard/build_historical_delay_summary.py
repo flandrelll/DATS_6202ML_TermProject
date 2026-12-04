@@ -1,3 +1,4 @@
+#%%
 """Generate daily BTS historical-delay aggregates for the Streamlit dashboard.
 
 Example (from repository root):
@@ -74,3 +75,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+#%%
