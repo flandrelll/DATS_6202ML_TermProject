@@ -1,0 +1,22 @@
+{
+  "model_name": "Ridge + log target",
+  "model_version": "v1",
+  "prediction_type": "conditional_delay_regression",
+  "condition": "Arrival delay >= 15 minutes",
+  "feature_columns": [
+    "OP_UNIQUE_CARRIER",
+    "ORIGIN",
+    "DEST",
+    "departure_minutes",
+    "arrival_minutes",
+    "CRS_ELAPSED_TIME",
+    "DISTANCE",
+    "month",
+    "day_of_week"
+  ],
+  "minimum_prediction_minutes": 15,
+  "validation_mae_minutes": 46.1,
+  "validation_rmse_minutes": 107.43,
+  "training_cutoff": "2025-08-10",
+  "uses_weather_features": false
+}
